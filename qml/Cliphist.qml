@@ -499,7 +499,7 @@ Item {
 
     Process {
         id: listProc
-        command: ["bash", "-c", "/usr/share/chillpill-shell/scripts/cliphist-img.sh"]
+        command: ["bash", "-c", Qt.resolvedUrl("../scripts/cliphist-img.sh").toString().replace("file://", "")]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {

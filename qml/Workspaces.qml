@@ -4,47 +4,71 @@ import QtQuick
 import QtQuick.Layouts
 
 RowLayout {
-  Layout.fillWidth: false
-  spacing: 4 * Config.paddingScale
- 
-  Repeater {
-    // Show workspaces dynamically, ignore maxWorkspaces if active workspaces are more than maxWorkspaces 
-    model: Math.max(Config.maxWorkspaces, Hyprland.workspaces.values.reduce((max, w) => Math.max(max, w.id), 0))
+    Layout.fillWidth: false
+    spacing: 5 * Config.paddingScale
 
-    delegate: Rectangle {
-      id: wsButton
+    Repeater {
+        model: Math.max(
+            Config.maxWorkspaces,
+            Hyprland.workspaces.values.reduce(
+                (max, w) => Math.max(max, w.id), 0
+            )
+        )
 
-      required property int index
-      property var ws: Hyprland.workspaces.values.find(w => w.id === index + 1)
-      property bool isActive: Hyprland.focusedWorkspace?.id === (index + 1)
-      property string activeBg: Theme.wsActiveBg
-      property string inactiveBg: Theme.wsInactiveBg
+        delegate: RowLayout {
+            required property int index
 
-      Layout.preferredWidth: 17.5 * Config.pillScale
-      Layout.preferredHeight: Layout.preferredWidth
-      radius: 8 * Config.pillScale
-      color: isActive ? activeBg : (ws ? inactiveBg : Theme.transparent)
+            spacing: 5 * Config.paddingScale
 
-      // animate color transition on workspace switch
-      Behavior on color { ColorAnimation { duration: 120 } }
+            // Divider between workspace 3 and 4
+            Text {
+		    visible: index === 3
+		    text: "-"
+		    color: Theme.fgMuted
+		    font.pixelSize: 12 * Config.pillScale
+		    Layout.alignment: Qt.AlignVCenter
+		}
 
-      Text {
-        anchors.centerIn: parent
-        text: wsButton.index + 1
-        color: wsButton.isActive ? Theme.white : Theme.wsInactiveFg
-        font {
-          family: Theme.fontFamily
-          pixelSize: 9 * Config.pillScale
-          weight: 400
+            Rectangle {
+                id: wsButton
+
+                property var ws: Hyprland.workspaces.values.find(
+                    w => w.id === index + 1
+                )
+
+                property bool isActive:
+                    Hyprland.focusedWorkspace?.id === index + 1
+
+                Layout.preferredWidth:
+                    isActive ? 25 * Config.pillScale : 8 * Config.pillScale
+                Layout.preferredHeight: 8 * Config.pillScale
+
+                radius: height / 2
+
+                color: isActive
+                    ? Theme.wsActiveBg
+                    : (ws ? Theme.wsInactiveBg : Theme.fgMuted)
+
+                Behavior on Layout.preferredWidth {
+                    NumberAnimation {
+                        duration: 180
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Behavior on color {
+                    ColorAnimation { duration: 120 }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+
+                    onClicked: Hyprland.dispatch(
+                        "hl.dsp.focus({ workspace = " + (index + 1) + "})"
+                    )
+                }
+            }
         }
-      }
-
-      // clickable text buttons
-      MouseArea {
-        anchors.fill: parent
-        onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = " + (wsButton.index + 1 + "})"))
-        cursorShape: Qt.PointingHandCursor
-      }
     }
-  }
 }

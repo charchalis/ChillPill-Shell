@@ -57,9 +57,7 @@ Singleton {
         theme = name
         // installed layout first, source tree fallback for dev runs
         const localScript = Qt.resolvedUrl("../scripts/set_theme.py").toString().replace("file://", "")
-        themeSaveProc.command = ["sh", "-c",
-            "python3 /usr/share/chillpill-shell/scripts/set_theme.py " + JSON.stringify(name) + " 2>/dev/null" +
-            " || python3 " + JSON.stringify(localScript) + " " + JSON.stringify(name) + " 2>/dev/null || true"]
+        themeSaveProc.command = ["python3", localScript, name]
         themeSaveProc.running = true
         themeLoadTimer.start()
     }

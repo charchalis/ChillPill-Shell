@@ -85,7 +85,7 @@ RowLayout {
     radius: root.buttonRadius
     visible: root.controlCenterOpen && !root.mediaAutoOpened
     color: notificationModule.dndEnabled
-    ? (dndHover.hovered ? Theme.chipHover(Theme.ccDndBg) : Theme.ccDndBg)
+    ? (dndHover.hovered ? Theme.chipHover(Theme.ccDndBg) : Theme.wsActiveBg)
     : (dndHover.hovered ? Theme.chipHover(root.buttonBgOff) : root.buttonBgOff)
     scale: dndMouse.pressed ? 0.93 : 1.0
     Behavior on color { ColorAnimation { duration: 150 } }

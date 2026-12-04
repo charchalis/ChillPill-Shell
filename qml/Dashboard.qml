@@ -264,7 +264,7 @@ Item {
   }
 
   function holidayArgs() {
-    const a = ["/usr/share/chillpill-shell/scripts/calendar_events.py",
+    const a = [Qt.resolvedUrl("../scripts/calendar_events.py").toString().replace("file://", ""),
                Config.country.trim(), root.viewYear.toString(), root.cachePath]
     if (Config.holidaysAllCategories) a.push("--all")
     else if (Config.holidaysCategories.trim()) a.push("--categories", Config.holidaysCategories.trim())

@@ -1,2 +1,5 @@
 .builds_hash
 result/
+
+/build-dev/
+/qml/PillBackend

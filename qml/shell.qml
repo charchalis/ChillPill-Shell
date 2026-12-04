@@ -7,11 +7,9 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Effects
-import QtQuick.Shapes
 import Quickshell.Widgets
 import Quickshell.Services.UPower
 import Quickshell.Services.Notifications
-import PillBackend
 
 ShellRoot {
   id: shellRoot
@@ -185,7 +183,6 @@ ShellRoot {
           : script + " \"$1\"" // fallback for old-style configs without the placeholder
       Quickshell.execDetached(["sh", "-c", cmd, "_", path])
     }
-    saveCurrentWallpaper(path)
   }
 
   function saveCurrentWallpaper(path) {
@@ -229,33 +226,24 @@ ShellRoot {
       mediaPopupHideTimer.stop()
     }
   }
+  property var visualizerValues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  property bool cavaAvailable: false
   // the pill bar's "audioVisualizer" module draws the same spectrum, so cava has
   // to run while the pill is revealed too (not just for the control center)
   readonly property bool pillHasVisualizer: (Config.pillModules || []).some(
     m => m === "audioVisualizer")
 
-  // one cava backend for the whole shell: CavaMonitor spawns cava, parses the
-  // raw frames and clamps the bins in C++, so QML never touches per-frame text.
-  // barCount=16 covers every consumer; the media player and pill bar slice the
-  // bins they need out of `values` instead of each running their own cava.
-  CavaMonitor {
-    id: cavaMonitor
-    barCount: 16
-    skipLow: 0
-    skipHigh: 0
-    framerate: 45
-    active: available
-            && ((Config.showAudioVisuals && box.controlCenter)
-                || (box.revealed && shellRoot.pillHasVisualizer))
+  Process {
+    id: cavaCheckProc
+    command: ["sh", "-c", "which cava"]
+    running: true
+    onExited: (exitCode) => { shellRoot.cavaAvailable = (exitCode === 0) }
   }
-
-  readonly property var visualizerValues: cavaMonitor.values
-  readonly property bool cavaAvailable: cavaMonitor.available
 
   PanelWindow {
     id: panelWindow
     WlrLayershell.layer: WlrLayershell.Top
-    WlrLayershell.keyboardFocus: (box.wifiPanelOpen || box.bluetoothPanelOpen || box.cliphistOpen || box.dashboard || box.spotlight || box.wallpaperSwitcherOpen || box.themePicker || box.powerMenu ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None)
+    WlrLayershell.keyboardFocus: (box.wifiPanelOpen || box.bluetoothPanelOpen || box.cliphistOpen || box.spotlight || box.wallpaperSwitcherOpen || box.themePicker || box.powerMenu ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None)
     implicitHeight: 885 * scale
     onScreenChanged: console.log("dpi:", screen.devicePixelRatio)
     property real scale: screen ? screen.devicePixelRatio : 1.0
@@ -267,9 +255,8 @@ ShellRoot {
     }
 
     // reserve top space only while the pill is shown
-    margins.top: box.revealed ? (Config.pillNotch ? 0 : Config.pillTopMargin) : 0
-    margins.bottom: box.revealed && Config.pillNotch ? Config.pillBottomMargin : 0
-    exclusiveZone: box.revealed ? (Config.pillNotch ? Config.pillBottomMargin + 4 : Config.pillBottomMargin) : 0
+    margins.top: box.revealed ? Config.pillTopMargin : 0
+    exclusiveZone: box.revealed ? Config.pillBottomMargin : 0
     color: Theme.transparent
 
     // Mask input to only the capsule
@@ -295,11 +282,11 @@ ShellRoot {
       id: hoverRevealAreaItem
       anchors {
         top: parent.top
-        topMargin: (Config.pillNotch && !box.revealed) ? 0 : -Math.round(Config.pillTopMargin)
+        topMargin: -Math.round(Config.pillTopMargin)
         left: parent.left
         right: parent.right
       }
-      height: Math.max(box.implicitHeight + (Config.pillNotch ? 4 : Config.pillTopMargin) + 8, 48)
+      height: Math.max(box.implicitHeight + Config.pillTopMargin + 8, 48)
 
       HoverHandler {
         id: revealHover
@@ -357,14 +344,13 @@ ShellRoot {
     // unlayered (a layer would re-render it at unscaled size and blur it)
     Item {
       id: pillShadow
-      z: -2
       readonly property real pad: 24
       readonly property real drop: 5 * box.dpi
       readonly property real visX: box.x - box.width * (box.dpi - 1) / 2
       readonly property real visW: box.width * box.dpi
       x: visX - pad
       y: box.y - pad
-      width: visW + pad * 2 + (Config.pillNotch ? notchShape.r * 2 : 0)
+      width: visW + pad * 2
       height: box.height * box.dpi + pad * 2.2
       property real t: Config.showShadows ? 1 : 0
       Behavior on t { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
@@ -392,52 +378,12 @@ ShellRoot {
       }
     }
 
-    // macOS notch background: pill flush to the top screen edge with smooth
-    // rounded corners (chillnotch style). Sibling of box (not a child) so
-    // box.clip never cuts the flared tips; box goes transparent and the shape
-    // draws the background.
-    Shape {
-      id: notchShape
-      anchors.top: box.top
-      anchors.horizontalCenter: box.horizontalCenter
-      // flared tips extend r beyond the pill on each side, sharp tips at the
-      // top edge flush with the screen
-      width: box.width + 2 * notchShape.r
-      height: box.height
-      scale: box.dpi
-      transformOrigin: Item.Top
-      z: -1
-      layer.enabled: true
-      layer.samples: 4
-      visible: Config.pillNotch && box.opacity > 0
-      opacity: box.opacity
-      Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutExpo } }
-      readonly property real r: Math.min(box.radius, box.width / 2, box.height / 2)
-      ShapePath {
-        fillColor: box.wifiPanelOpen || box.bluetoothPanelOpen ? Theme.bgD : Theme.bg
-        strokeColor: "transparent"
-        PathSvg {
-          // sharp top tips with concave shoulders, straight sides, rounded
-          // bottom corners (chillnotch path)
-          path: "M 0 0 " +
-                "Q " + notchShape.r + " 0, " + notchShape.r + " " + notchShape.r + " " +
-                "L " + notchShape.r + " " + (notchShape.height - notchShape.r) + " " +
-                "Q " + notchShape.r + " " + notchShape.height + ", " + (notchShape.r * 2) + " " + notchShape.height + " " +
-                "L " + (notchShape.width - notchShape.r * 2) + " " + notchShape.height + " " +
-                "Q " + (notchShape.width - notchShape.r) + " " + notchShape.height + ", " + (notchShape.width - notchShape.r) + " " + (notchShape.height - notchShape.r) + " " +
-                "L " + (notchShape.width - notchShape.r) + " " + notchShape.r + " " +
-                "Q " + (notchShape.width - notchShape.r) + " 0, " + notchShape.width + " 0 " +
-                "Z"
-        }
-      }
-    }
-
     // main dynamic pill bar
     Rectangle {
       id: box
       anchors.top: parent.top
       anchors.horizontalCenter: parent.horizontalCenter
-      readonly property bool revealed: Config.pillNotch || !Config.pillOnHover
+      readonly property bool revealed: !Config.pillOnHover
         || shellRoot.pillHoverActive
         || controlCenter
         || dashboard
@@ -458,7 +404,7 @@ ShellRoot {
       visible: opacity > 0
       clip: true
 
-      property var volumeModule: null
+      property var volumeModule: volumeBackend 
       property var networkModule: null
       property var bluetoothModule: null
       property var clockModule: clock
@@ -649,7 +595,7 @@ ShellRoot {
                   : wallpaperSwitcherOpen ? 308
                   : cliphistOpen ? 276
                   : mediaPopupShown ? 94
-                  : (row.implicitHeight * Config.pillScale) + (Config.pillNotch ? 4 : 0) + 10
+                  : (row.implicitHeight * Config.pillScale) + 10
 
       readonly property real baseRadius: notificationModule.active ? 99
         : cliphistOpen && cliphistPreviewing ? 33
@@ -678,7 +624,7 @@ ShellRoot {
           NumberAnimation { duration: 225; easing.type: Easing.OutExpo }
       }
 
-      color: Config.pillNotch ? "transparent" : (wifiPanelOpen || bluetoothPanelOpen ? Theme.bgD : bg)
+      color: wifiPanelOpen || bluetoothPanelOpen ? Theme.bgD : bg
 
       Behavior on implicitWidth { NumberAnimation { duration: 225; easing.type: Easing.OutExpo } }
       NumberAnimation { id: heightAnim; target: box; property: "height"; easing.type: Easing.OutExpo }
@@ -782,6 +728,17 @@ ShellRoot {
           else if (!revealHover.hovered) hidePillTimer.start()
         }
       }
+
+      Volume {
+	    id: volumeBackend
+	    visible: false
+
+	    onVolumeChanged: {
+		if (!box.controlCenter) box.activeOsd = "volume"
+		osdHideTimer.interval = Config.osdDuration
+		osdHideTimer.restart()
+	    }
+	}
 
       Brightness {
           id: brightnessModule
@@ -1162,7 +1119,8 @@ ShellRoot {
           id: dashboardLoader
           anchors.fill: parent
           active: box.dashboard
-          asynchronous: false
+          asynchronous: true
+
           sourceComponent: Dashboard {}
         }
       }
@@ -1527,6 +1485,27 @@ ShellRoot {
         color: Theme.fg
         font { family: Theme.fontFamily; pixelSize: 10 * box.dpi; weight: 600 }
         Layout.alignment: Qt.AlignVCenter
+      }
+    }
+  }
+
+  // audio visualizer spectrum process
+  Process {
+    id: cavaProc
+    command: ["sh", "-c", "cava -p ~/.cache/chillpill-shell/cava.conf"]
+    running: shellRoot.cavaAvailable
+             && ((Config.showAudioVisuals && box.controlCenter)
+                 || (box.revealed && shellRoot.pillHasVisualizer))
+    stdout: SplitParser {
+      splitMarker: "\n"
+      onRead: data => {
+        let parts = data.trim().split(";")
+        let vals = []
+        for (let i = 0; i < 16; i++) {
+          let v = Number(parts[i])
+          vals.push(isNaN(v) ? 0 : Math.min(100, Math.max(0, v)))
+        }
+        shellRoot.visualizerValues = vals
       }
     }
   }
