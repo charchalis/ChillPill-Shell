@@ -16,13 +16,6 @@ Item {
   implicitWidth: body.implicitWidth + 15
   implicitHeight: body.implicitHeight + 18
 
-  // bandwidth sampling only while the dashboard is open with the toggle on
-  Binding {
-    target: BandwidthMonitor
-    property: "active"
-    value: Config.internetSpeedTestInDashboard && box.dashboard
-  }
-
   property string username: Quickshell.env("USER") || "IDK YOU"
   property string hostname: Quickshell.env("HOST") || ""
   property string uptime: ""
@@ -50,12 +43,6 @@ Item {
   function fmtBytes(b) {
     const g = b / 1073741824
     return g >= 100 ? Math.round(g) + "G" : g >= 1 ? g.toFixed(1) + "G" : Math.round(b / 1048576) + "M"
-  }
-
-  function fmtRate(b) {
-    if (b >= 1048576) return (b / 1048576).toFixed(1) + " M/s"
-    if (b >= 1024) return Math.round(b / 1024) + " K/s"
-    return Math.round(b) + " B/s"
   }
 
   function usageColor(v) { return v > 0.9 ? Theme.usageHigh : v > 0.75 ? Theme.usageMed : Theme.ok }
@@ -346,6 +333,70 @@ Item {
     }
   }
 
+  // CPU, memory and thermal telemetry. CPU usage is calculated from deltas in /proc/stat.
+  property real cpuLoad: 0
+  property real cpuTemp: 0
+  property real ramUsed: 0
+  property real ramTotal: 0
+  property var previousCpu: null
+  readonly property real ramPct: ramTotal > 0 ? ramUsed / ramTotal : 0
+  readonly property string ramUsedText: ramTotal > 0 ? fmtBytes(ramUsed) : "…"
+  readonly property string ramTotalText: ramTotal > 0 ? fmtBytes(ramTotal) : ""
+
+  Process {
+    id: cpuProc
+    command: ["sh", "-c", "head -n 1 /proc/stat"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        // Use the first 8 /proc/stat counters only. guest/guest_nice are
+        // already included in user/nice, so adding them double-counts time.
+        // Treat iowait as non-idle, as htop does for its CPU usage meter.
+        const parts = this.text.trim().split(/\s+/).slice(1, 9).map(Number)
+        if (parts.length < 8) return
+        const idle = parts[3]
+        const total = parts.reduce((a, b) => a + b, 0)
+        if (root.previousCpu) {
+          const dt = total - root.previousCpu.total
+          const di = idle - root.previousCpu.idle
+          if (dt > 0) root.cpuLoad = Math.max(0, Math.min(1, (dt - di) / dt))
+        }
+        root.previousCpu = { total: total, idle: idle }
+      }
+    }
+  }
+  Process {
+    id: ramProc
+    command: ["sh", "-c", "awk '/MemTotal:/ {t=$2} /MemAvailable:/ {a=$2} END {print t, t-a}' /proc/meminfo"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const p = this.text.trim().split(/\s+/).map(Number)
+        if (p.length >= 2 && p[0] > 0) {
+          root.ramTotal = p[0] * 1024
+          root.ramUsed = p[1] * 1024
+        }
+      }
+    }
+  }
+  Process {
+    id: tempProc
+    command: ["sh", "-c", "for f in /sys/class/thermal/thermal_zone*/temp; do [ -r \"$f\" ] || continue; v=$(cat \"$f\" 2>/dev/null); case \"$v\" in ''|*[!0-9]*) continue;; esac; if [ \"$v\" -gt 0 ]; then echo \"$v\"; exit; fi; done"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const v = parseFloat(this.text.trim())
+        if (v > 0) root.cpuTemp = v > 1000 ? v / 1000 : v
+      }
+    }
+  }
+  Timer {
+    interval: 2000; repeat: true; triggeredOnStart: true
+    running: box.dashboard
+    onTriggered: {
+      cpuProc.running = false; cpuProc.running = true
+      ramProc.running = false; ramProc.running = true
+      tempProc.running = false; tempProc.running = true
+    }
+  }
+
   // ---- identity ----
   Process {
     id: hostnameProc
@@ -620,6 +671,404 @@ Item {
                 text: "󰔟 " + root.uptime
                 color: Theme.fg4
                 font { family: Theme.fontFamily; pixelSize: 10; weight: 400 }
+              }
+            }
+          }
+        }
+      }
+
+      
+      
+
+      // ----- CPU temperature + load -----
+        Card {
+          order: 3
+          Layout.fillWidth: true
+          Layout.preferredHeight: 95
+
+          RowLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 8
+
+             // CPU load
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: 6
+
+              TileHead {
+                glyph: "\uf4bc"
+                label: "CPU %"
+                accent: root.usageColor(root.cpuLoad)
+              }
+
+              Ring {
+                Layout.alignment: Qt.AlignHCenter
+                implicitWidth: 42
+                implicitHeight: 42
+                value: root.cpuLoad
+                accent: root.usageColor(root.cpuLoad)
+              }
+            }
+
+            // CPU temperature
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: 6
+
+              TileHead {
+                glyph: "\uf2c9"
+                label: "CPU °C"
+                accent: root.cpuTemp > 85 ? Theme.usageHigh
+                      : root.cpuTemp > 70 ? Theme.usageMed : Theme.ok
+              }
+
+              Ring {
+                Layout.alignment: Qt.AlignHCenter
+                implicitWidth: 42
+                implicitHeight: 42
+                value: root.cpuTemp / 100
+                accent: root.cpuTemp > 85 ? Theme.usageHigh
+                      : root.cpuTemp > 70 ? Theme.usageMed : Theme.ok
+              }
+            }
+        }
+        }
+
+      Card {
+        order: 5
+        Layout.fillWidth: true
+        Layout.preferredHeight: 95
+        ColumnLayout {
+          anchors.fill: parent
+          anchors.margins: 10
+          spacing: 4
+          RowLayout {
+            Layout.fillWidth: true
+            TileHead { glyph: "\uf2db"; label: "RAM LOAD"; accent: root.usageColor(root.ramPct) }
+          }
+          Item { Layout.fillHeight: true }
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Ring {
+              implicitWidth: 35; implicitHeight: 35
+              value: root.ramPct
+              accent: root.usageColor(root.ramPct)
+            }
+            Item { Layout.fillWidth: true }
+            ColumnLayout {
+              spacing: 0
+              Layout.alignment: Qt.AlignVCenter
+              Text {
+                Layout.alignment: Qt.AlignRight
+                text: root.ramTotal > 0 ? root.ramUsedText : "…"
+                color: Theme.fg
+                font { family: Theme.fontFamily; pixelSize: 14; weight: 600 }
+              }
+              Text {
+                Layout.alignment: Qt.AlignRight
+                text: root.ramTotal > 0 ? Math.round(root.ramPct * 100) + "% of " + root.ramTotalText : ""
+                color: Theme.fg4
+                font { family: Theme.fontFamily; pixelSize: 10 }
+              }
+            }
+          }
+        }
+      }
+      // ----- disk: ring left, values right, meter pinned to the bottom -----
+      Card {
+        order: 2
+        Layout.fillWidth: true
+        Layout.preferredHeight: 95
+
+        ColumnLayout {
+          anchors.fill: parent
+          anchors.margins: 10
+          anchors.bottomMargin: 9
+          spacing: 4
+
+          RowLayout {
+            Layout.fillWidth: true
+            TileHead { glyph: "\uf0a0"; label: "DISK"; accent: root.usageColor(root.diskPct) }
+            Item { Layout.fillWidth: true }
+            Rectangle {
+              radius: 6
+              implicitHeight: 15
+              implicitWidth: diskPath.implicitWidth + 10
+              color: Theme.bg
+              Text {
+                id: diskPath
+                anchors.centerIn: parent
+                text: root.diskPathLabel
+                color: Theme.fg4
+                font { family: Theme.fontFamily; pixelSize: 9; weight: 500 }
+              }
+
+              Behavior on implicitWidth {
+                NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+              }
+            }
+          }
+          Item { Layout.fillHeight: true }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            Ring {
+              implicitWidth: 35; implicitHeight: 35
+              value: root.diskPct
+              accent: root.usageColor(value)
+            }
+            Item { Layout.fillWidth: true }
+            ColumnLayout {
+              spacing: 0
+              Layout.alignment: Qt.AlignVCenter
+
+              Text {
+                Layout.alignment: Qt.AlignRight
+                elide: Text.ElideRight
+                text: root.diskTotal > 0 ? root.fmtBytes(root.diskUsed) : "…"
+                color: Theme.fg
+                font { family: Theme.fontFamily; pixelSize: 14; weight: 600 }
+              }
+              Text {
+                Layout.alignment: Qt.AlignRight
+                elide: Text.ElideRight
+                text: root.diskTotal > 0 ? Math.round(root.diskPct * 100) + "% of " + root.fmtBytes(root.diskTotal) : ""
+                color: Theme.fg4
+                font { family: Theme.fontFamily; pixelSize: 10; weight: 400 }
+              }
+              Text {
+                Layout.alignment: Qt.AlignRight
+                elide: Text.ElideRight
+                text: root.diskTotal > 0 ? root.fmtBytes(root.diskTotal - root.diskUsed) + " free" : ""
+                color: Theme.fg5
+                font { family: Theme.fontFamily; pixelSize: 10; weight: 400 }
+              }
+            }
+          }
+        }
+      }
+    }
+
+   
+
+    // ---------- right: bento tiles ----------
+    ColumnLayout {
+      Layout.preferredWidth: 270
+      Layout.fillWidth: true
+      Layout.fillHeight: true
+      Layout.minimumWidth: 270
+      spacing: 8
+
+      // battery: header + telemetry chip, big % + status, meter pinned to the bottom
+      Card {
+        order: 1
+        visible: box.hasBattery
+        Layout.fillWidth: false
+        Layout.preferredWidth: 200
+        Layout.preferredHeight: 68
+        Layout.alignment: Qt.AlignRight
+
+        ColumnLayout {
+          anchors.fill: parent
+          anchors.margins: 10
+          anchors.bottomMargin: 8
+          spacing: 3
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            TileHead { glyph: "\uf240"; label: "BATTERY"; accent: root.batteryColor }
+            Item { Layout.fillWidth: true }
+            Text {
+              text: box.batteryLevel + "%"
+              color: root.batteryColor
+              font { family: Theme.fontFamily; pixelSize: 11; weight: 500 }
+            }
+            Rectangle {
+              visible: root.batteryExtra !== ""
+              radius: 7
+              implicitWidth: batChip.implicitWidth + 10
+              implicitHeight: 15
+              color: Theme.bg
+              Text {
+                id: batChip
+                anchors.centerIn: parent
+                text: root.batteryExtra
+                color: Theme.fg4
+                font { family: Theme.fontFamily; pixelSize: 9; weight: 400 }
+              }
+            }
+          }
+
+          Text {
+            Layout.fillWidth: true
+            Layout.bottomMargin: 2
+            elide: Text.ElideRight
+            text: root.batteryTelemetry
+            color: Theme.fg4
+            font { family: Theme.fontFamily; pixelSize: 9; weight: 400 }
+          }
+
+          Meter {
+            Layout.fillWidth: true
+            value: box.batteryLevel / 100
+            fill: root.batteryColor
+          }
+        }
+      }
+
+      // ----- weather: header + temp/condition + aligned stat grid -----
+      Card {
+        order: 2
+        Layout.fillWidth: true
+        Layout.preferredHeight: weatherCol.implicitHeight + 25
+
+        ColumnLayout {
+          id: weatherCol
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: parent.top
+          anchors.margins: 10
+          spacing: 4
+
+          RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 20
+            spacing: 8
+
+            TileHead {
+              Layout.alignment: Qt.AlignVCenter
+              glyph: WeatherModule.iconGlyph
+              label: "WEATHER"
+              accent: WeatherModule.isError ? Theme.warning : WeatherModule.iconColor
+            }
+
+            Item { Layout.fillWidth: true }
+
+            RowLayout {
+              Layout.alignment: Qt.AlignVCenter
+              visible: !WeatherModule.isError
+              spacing: 4
+
+              Text {
+                text: "\uf124"
+                color: Theme.fg2
+                font { family: Config.nerdFontFamily; pixelSize: 11 }
+              }
+              Text {
+                elide: Text.ElideRight
+                text: Config.weatherLocation
+                color: Theme.fg4
+                font { family: Theme.fontFamily; pixelSize: 9; weight: 500 }
+              }
+            }
+
+            Rectangle {
+              implicitWidth: 20; implicitHeight: 20; radius: 9
+              color: refreshArea.containsMouse ? Theme.bg3 : Theme.bg
+              Text {
+                id: refreshIcon
+                anchors.centerIn: parent
+                text: "\uf021"
+                color: WeatherModule.loading ? Theme.fg5 : Theme.fg4
+                font { family: Theme.nerdFontFamily; pixelSize: 9 }
+
+                RotationAnimation {
+                  id: spinAnim
+                  target: refreshIcon
+                  property: "rotation"
+                  from: 0
+                  to: 360
+                  duration: 700
+                  direction: RotationAnimation.Clockwise
+                  easing.type: Easing.InOutCubic
+                }
+              }
+              scale: refreshArea.pressed ? 0.92 : (refreshArea.containsMouse ? 1.03 : 1)
+              Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+              MouseArea {
+                id: refreshArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  WeatherModule.refresh()
+                  refreshIcon.rotation = 0
+                  spinAnim.restart()
+                }
+              }
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.topMargin: 7
+            spacing: 8
+
+            Text {
+              text: WeatherModule.loading ? "--"
+                  : WeatherModule.isError ? "!"
+                  : Math.round(WeatherModule.temp) + WeatherModule.tempUnit
+              color: WeatherModule.isError ? Theme.warning : Theme.fg
+              font { family: Theme.fontFamily; pixelSize: 18; weight: 600 }
+            }
+            Text {
+              Layout.fillWidth: true
+              elide: Text.ElideRight
+              text: WeatherModule.loading ? "checking…"
+                  : WeatherModule.isError ? "unavailable"
+                  : WeatherModule.condition
+              color: Theme.fg5
+              font { family: Theme.fontFamily; pixelSize: 12 }
+            }
+          }
+
+          GridLayout {
+            visible: !WeatherModule.loading && !WeatherModule.isError
+            columns: 3
+            columnSpacing: 13
+            rowSpacing: 5
+            Layout.fillWidth: true
+            Layout.leftMargin: 11
+            Layout.topMargin: 12
+
+            Repeater {
+              model: [
+                { icon: "\ue34e", color: Theme.weatherFeels, label: "feels",
+                  value: Math.round(WeatherModule.feelsLike) + "°" },
+                { icon: "\ue373", color: Theme.weatherHumidity, label: "humidity",
+                  value: WeatherModule.humidity + "%" },
+                { icon: "\ue34b", color: Theme.weatherWind, label: "wind" + (WeatherModule.windDir ? " " + WeatherModule.windDir : ""),
+                  value: Math.round(WeatherModule.windSpeed) + " " + WeatherModule.speedUnit },
+                { icon: "", color: Theme.weatherClear, label: "uv", value: String(WeatherModule.uvIndex) },
+                { icon: "\ue34c", color: Theme.weatherSunrise, label: "sunrise", value: WeatherModule.sunrise },
+                { icon: "\ue34d", color: Theme.weatherSunset, label: "sunset", value: WeatherModule.sunset }
+              ]
+              delegate: ColumnLayout {
+                spacing: 0
+                RowLayout {
+                  spacing: 7
+                  Text {
+                    text: modelData.icon
+                    color: modelData.color
+                    font { family: Config.nerdFontFamily; pixelSize: 12 }
+                  }
+                  Text {
+                    text: modelData.value
+                    color: Theme.fg
+                    font { family: Theme.fontFamily; pixelSize: 11; weight: 600 }
+                  }
+                }
+                Text {
+                  text: modelData.label
+                  color: Theme.fg4
+                  font { family: Theme.fontFamily; pixelSize: 9 }
+                }
               }
             }
           }
@@ -1144,509 +1593,9 @@ Item {
         }
       }
 
-      // ----- disk: ring left, values right, meter pinned to the bottom -----
-      Card {
-        order: 2
-        Layout.fillWidth: true
-        Layout.preferredHeight: 95
 
-        ColumnLayout {
-          anchors.fill: parent
-          anchors.margins: 10
-          anchors.bottomMargin: 9
-          spacing: 4
-
-          RowLayout {
-            Layout.fillWidth: true
-            TileHead { glyph: "\uf0a0"; label: "DISK"; accent: root.usageColor(root.diskPct) }
-            Item { Layout.fillWidth: true }
-            Rectangle {
-              radius: 6
-              implicitHeight: 15
-              implicitWidth: diskPath.implicitWidth + 10
-              color: Theme.bg
-              Text {
-                id: diskPath
-                anchors.centerIn: parent
-                text: root.diskPathLabel
-                color: Theme.fg4
-                font { family: Theme.fontFamily; pixelSize: 9; weight: 500 }
-              }
-
-              Behavior on implicitWidth {
-                NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
-              }
-            }
-          }
-          Item { Layout.fillHeight: true }
-
-          RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-
-            Ring {
-              implicitWidth: 35; implicitHeight: 35
-              value: root.diskPct
-              accent: root.usageColor(value)
-            }
-            Item { Layout.fillWidth: true }
-            ColumnLayout {
-              spacing: 0
-              Layout.alignment: Qt.AlignVCenter
-
-              Text {
-                Layout.alignment: Qt.AlignRight
-                elide: Text.ElideRight
-                text: root.diskTotal > 0 ? root.fmtBytes(root.diskUsed) : "…"
-                color: Theme.fg
-                font { family: Theme.fontFamily; pixelSize: 14; weight: 600 }
-              }
-              Text {
-                Layout.alignment: Qt.AlignRight
-                elide: Text.ElideRight
-                text: root.diskTotal > 0 ? Math.round(root.diskPct * 100) + "% of " + root.fmtBytes(root.diskTotal) : ""
-                color: Theme.fg4
-                font { family: Theme.fontFamily; pixelSize: 10; weight: 400 }
-              }
-              Text {
-                Layout.alignment: Qt.AlignRight
-                elide: Text.ElideRight
-                text: root.diskTotal > 0 ? root.fmtBytes(root.diskTotal - root.diskUsed) + " free" : ""
-                color: Theme.fg5
-                font { family: Theme.fontFamily; pixelSize: 10; weight: 400 }
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // ---------- right: bento tiles ----------
-    ColumnLayout {
-      Layout.preferredWidth: 270
-      Layout.fillWidth: true
-      Layout.fillHeight: true
-      Layout.minimumWidth: 270
-      spacing: 8
-
-      // battery: header + telemetry chip, big % + status, meter pinned to the bottom
-      Card {
-        order: 1
-        visible: box.hasBattery
-        Layout.fillWidth: false
-        Layout.preferredWidth: 200
-        Layout.preferredHeight: 68
-        Layout.alignment: Qt.AlignRight
-
-        ColumnLayout {
-          anchors.fill: parent
-          anchors.margins: 10
-          anchors.bottomMargin: 8
-          spacing: 3
-
-          RowLayout {
-            Layout.fillWidth: true
-            spacing: 6
-            TileHead { glyph: "\uf240"; label: "BATTERY"; accent: root.batteryColor }
-            Item { Layout.fillWidth: true }
-            Text {
-              text: box.batteryLevel + "%"
-              color: root.batteryColor
-              font { family: Theme.fontFamily; pixelSize: 11; weight: 500 }
-            }
-            Rectangle {
-              visible: root.batteryExtra !== ""
-              radius: 7
-              implicitWidth: batChip.implicitWidth + 10
-              implicitHeight: 15
-              color: Theme.bg
-              Text {
-                id: batChip
-                anchors.centerIn: parent
-                text: root.batteryExtra
-                color: Theme.fg4
-                font { family: Theme.fontFamily; pixelSize: 9; weight: 400 }
-              }
-            }
-          }
-
-          Text {
-            Layout.fillWidth: true
-            Layout.bottomMargin: 2
-            elide: Text.ElideRight
-            text: root.batteryTelemetry
-            color: Theme.fg4
-            font { family: Theme.fontFamily; pixelSize: 9; weight: 400 }
-          }
-
-          Meter {
-            Layout.fillWidth: true
-            value: box.batteryLevel / 100
-            fill: root.batteryColor
-          }
-        }
-      }
-
-      // ----- weather: header + temp/condition + aligned stat grid -----
-      Card {
-        order: 2
-        Layout.fillWidth: true
-        Layout.preferredHeight: weatherCol.implicitHeight + 25
-
-        ColumnLayout {
-          id: weatherCol
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.top: parent.top
-          anchors.margins: 10
-          spacing: 4
-
-          RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 20
-            spacing: 8
-
-            TileHead {
-              Layout.alignment: Qt.AlignVCenter
-              glyph: WeatherModule.iconGlyph
-              label: "WEATHER"
-              accent: WeatherModule.isError ? Theme.warning : WeatherModule.iconColor
-            }
-
-            Item { Layout.fillWidth: true }
-
-            RowLayout {
-              Layout.alignment: Qt.AlignVCenter
-              visible: !WeatherModule.isError
-              spacing: 4
-
-              Text {
-                text: "\uf124"
-                color: Theme.fg2
-                font { family: Config.nerdFontFamily; pixelSize: 11 }
-              }
-              Text {
-                elide: Text.ElideRight
-                text: Config.weatherLocation
-                color: Theme.fg4
-                font { family: Theme.fontFamily; pixelSize: 9; weight: 500 }
-              }
-            }
-
-            Rectangle {
-              implicitWidth: 20; implicitHeight: 20; radius: 9
-              color: refreshArea.containsMouse ? Theme.bg3 : Theme.bg
-              Text {
-                id: refreshIcon
-                anchors.centerIn: parent
-                text: "\uf021"
-                color: WeatherModule.loading ? Theme.fg5 : Theme.fg4
-                font { family: Theme.nerdFontFamily; pixelSize: 9 }
-
-                RotationAnimation {
-                  id: spinAnim
-                  target: refreshIcon
-                  property: "rotation"
-                  from: 0
-                  to: 360
-                  duration: 700
-                  direction: RotationAnimation.Clockwise
-                  easing.type: Easing.InOutCubic
-                }
-              }
-              scale: refreshArea.pressed ? 0.92 : (refreshArea.containsMouse ? 1.03 : 1)
-              Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-              MouseArea {
-                id: refreshArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  WeatherModule.refresh()
-                  refreshIcon.rotation = 0
-                  spinAnim.restart()
-                }
-              }
-            }
-          }
-
-          RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.topMargin: 7
-            spacing: 8
-
-            Text {
-              text: WeatherModule.loading ? "--"
-                  : WeatherModule.isError ? "!"
-                  : Math.round(WeatherModule.temp) + WeatherModule.tempUnit
-              color: WeatherModule.isError ? Theme.warning : Theme.fg
-              font { family: Theme.fontFamily; pixelSize: 18; weight: 600 }
-            }
-            Text {
-              Layout.fillWidth: true
-              elide: Text.ElideRight
-              text: WeatherModule.loading ? "checking…"
-                  : WeatherModule.isError ? "unavailable"
-                  : WeatherModule.condition
-              color: Theme.fg5
-              font { family: Theme.fontFamily; pixelSize: 12 }
-            }
-          }
-
-          GridLayout {
-            visible: !WeatherModule.loading && !WeatherModule.isError
-            columns: 3
-            columnSpacing: 13
-            rowSpacing: 5
-            Layout.fillWidth: true
-            Layout.leftMargin: 11
-            Layout.topMargin: 12
-
-            Repeater {
-              model: [
-                { icon: "\ue34e", color: Theme.weatherFeels, label: "feels",
-                  value: Math.round(WeatherModule.feelsLike) + "°" },
-                { icon: "\ue373", color: Theme.weatherHumidity, label: "humidity",
-                  value: WeatherModule.humidity + "%" },
-                { icon: "\ue34b", color: Theme.weatherWind, label: "wind" + (WeatherModule.windDir ? " " + WeatherModule.windDir : ""),
-                  value: Math.round(WeatherModule.windSpeed) + " " + WeatherModule.speedUnit },
-                { icon: "", color: Theme.weatherClear, label: "uv", value: String(WeatherModule.uvIndex) },
-                { icon: "\ue34c", color: Theme.weatherSunrise, label: "sunrise", value: WeatherModule.sunrise },
-                { icon: "\ue34d", color: Theme.weatherSunset, label: "sunset", value: WeatherModule.sunset }
-              ]
-              delegate: ColumnLayout {
-                spacing: 0
-                RowLayout {
-                  spacing: 7
-                  Text {
-                    text: modelData.icon
-                    color: modelData.color
-                    font { family: Config.nerdFontFamily; pixelSize: 12 }
-                  }
-                  Text {
-                    text: modelData.value
-                    color: Theme.fg
-                    font { family: Theme.fontFamily; pixelSize: 11; weight: 600 }
-                  }
-                }
-                Text {
-                  text: modelData.label
-                  color: Theme.fg4
-                  font { family: Theme.fontFamily; pixelSize: 9 }
-                }
-              }
-            }
-          }
-        }
-      }
-      Card {
-        order: 4
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        Layout.preferredHeight: 90
-
-        ColumnLayout {
-          anchors.fill: parent
-          anchors.margins: 10
-          spacing: 6
-
-          RowLayout {
-            Layout.fillWidth: true
-            spacing: 3
-
-            TileHead { glyph: "\uf1eb"; label: "NETWORK"; accent: Theme.netFg }
-            Item { Layout.fillWidth: true }
-            Rectangle {
-              visible: Config.internetSpeedTestInDashboard && BandwidthMonitor.active
-              implicitHeight: 15
-              implicitWidth: speedText.implicitWidth + 12
-              radius: 6
-              color: Theme.bg
-              Behavior on implicitWidth { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-              Text {
-                id: speedText
-                anchors.centerIn: parent
-                text: "\uf063 " + root.fmtRate(BandwidthMonitor.downloadSpeed)
-                    + "  \uf062 " + root.fmtRate(BandwidthMonitor.uploadSpeed)
-                color: Theme.fg4
-                font { family: Theme.fontFamily; pixelSize: 9; weight: 600 }
-              }
-            }
-            Rectangle {
-              visible: netIp.vpn
-              implicitWidth: vpnPill.implicitWidth + 12
-              implicitHeight: 15
-              radius: 7
-              color: Qt.alpha(Theme.vpnOkFg, 0.15)
-              Text {
-                id: vpnPill
-                anchors.centerIn: parent
-                text: "VPN"
-                color: Theme.vpnOkFg
-                font { family: Theme.fontFamily; pixelSize: 8; weight: 600; letterSpacing: 1 }
-              }
-            }
-          }
-
-          RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: 6
-            Layout.leftMargin: 14
-            Layout.rightMargin: 14
-            spacing: 10
-            IpStatus {
-              id: netIp
-              Layout.alignment: Qt.AlignVCenter
-            }
-            Item { Layout.fillWidth: true }
-            DataUsage {
-              id: usageWeek
-              Layout.alignment: Qt.AlignVCenter
-            }
-          }
-
-          // weekly usage graph: one bar per day, today highlighted; hover a bar
-          // for that day's down/up breakdown
-          RowLayout {
-            id: graphRow
-            Layout.fillWidth: true
-            Layout.leftMargin: 12
-            Layout.rightMargin: 12
-            Layout.bottomMargin: 3
-            spacing: 3
-            Repeater {
-              model: usageWeek.bars.length > 0 ? usageWeek.bars.length : 7
-              delegate: Item {
-                id: dayBar
-                readonly property real val: usageWeek.bars.length > index ? usageWeek.bars[index] : 0
-                readonly property var detail: usageWeek.barDetails.length > index ? usageWeek.barDetails[index] : null
-                readonly property bool isToday: index === usageWeek.barMark
-                readonly property var dayDate: new Date(Date.now() - ((new Date().getDay() + 6) % 7) * 86400000 + index * 86400000)
-                readonly property string dayName: usageWeek.barLabels.length > index ? usageWeek.barLabels[index] : ""
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignBottom
-                Layout.preferredHeight: 24
-
-                Rectangle {
-                  width: parent.width
-                  anchors.bottom: parent.bottom
-                  height: parent.val > 0
-                    ? Math.max(3, Math.min(1, parent.val / Math.max(0.001, usageWeek.barMax)) * 24)
-                    : 2
-                  radius: 3
-                  color: dayArea.containsMouse ? Theme.fg
-                       : parent.isToday ? Theme.todayFg
-                       : parent.val > 0 ? Theme.fg4
-                       : Theme.bg5
-                  Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                  Behavior on color { ColorAnimation { duration: 150 } }
-                }
-
-                MouseArea {
-                  id: dayArea
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  enabled: parent.val > 0
-                  cursorShape: parent.val > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
-                }
-
-                // per-day tooltip: day/date + down/up/total, clamped to the graph row
-                Rectangle {
-                  id: tip
-                  visible: dayArea.containsMouse && dayBar.detail !== null
-                  z: 20
-                  width: Math.max(tipCol.width, tipCol.implicitWidth) + 14
-                  height: tipCol.implicitHeight + 10
-                  x: Math.max(-dayBar.x,
-                      Math.min(dayBar.width / 2 - width / 2,
-                               graphRow.width - dayBar.x - width))
-                  y: -height - 5
-                  radius: 6
-                  color: Theme.bg
-                  border.width: 1
-                  border.color: Theme.bg5
-
-                  ColumnLayout {
-                    id: tipCol
-                    anchors.centerIn: parent
-                    spacing: 1
-
-                    Text {
-                      text: usageWeek.range !== "thisweek" ? dayBar.dayName
-                          : dayBar.dayName + "  " + dayBar.dayDate.getDate() + "/" + (dayBar.dayDate.getMonth() + 1)
-                      color: Theme.fg5
-                      font { family: Theme.fontFamily; pixelSize: 8; weight: 600; letterSpacing: 1 }
-                    }
-                    Text {
-                      text: "\uf063 " + usageWeek.fmtVal(dayBar.detail ? dayBar.detail.down : 0)
-                      color: Theme.fg
-                      font { family: Theme.fontFamily; pixelSize: 9; weight: 600 }
-                    }
-                    Text {
-                      text: "\uf062 " + usageWeek.fmtVal(dayBar.detail ? dayBar.detail.up : 0)
-                      color: Theme.fg4
-                      font { family: Theme.fontFamily; pixelSize: 9 }
-                    }
-                    Text {
-                      text: "total " + usageWeek.fmtVal(dayBar.val)
-                      color: dayBar.isToday ? Theme.todayFg : Theme.fg5
-                      font { family: Theme.fontFamily; pixelSize: 8; weight: 600 }
-                    }
-                  }
-                }
-              }
-            }
-          }
-
-          // week summary
-          RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 6
-            Layout.rightMargin: 6
-            Layout.bottomMargin: 5
-            spacing: 6
-            Row {
-              spacing: 2
-              Repeater {
-                model: [
-                  { key: "thisweek", label: "WEEK" },
-                  { key: "today", label: "TODAY" },
-                  { key: "year", label: "YEAR" }
-                ]
-                delegate: Rectangle {
-                  readonly property bool active: usageWeek.range === modelData.key
-                  width: chipText.implicitWidth + 10
-                  height: 15
-                  radius: 6
-                  color: active ? Theme.bg : (chipArea.containsMouse ? Theme.bg5 : Theme.transparent)
-                  Behavior on color { ColorAnimation { duration: 120 } }
-                  Text {
-                    id: chipText
-                    anchors.centerIn: parent
-                    text: modelData.label
-                    color: parent.active ? Theme.fg : Theme.fg5
-                    font { family: Theme.fontFamily; pixelSize: 8; weight: 600; letterSpacing: 1 }
-                  }
-                  MouseArea {
-                    id: chipArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: usageWeek.range = modelData.key
-                  }
-                }
-              }
-            }
-            Item { Layout.fillWidth: true }
-            Text {
-              text: usageWeek.summaryText
-              color: Theme.fg4
-              font { family: Theme.fontFamily; pixelSize: 10; weight: 600 }
-            }
-          }
-        }
-      }
+      
     }
   }
 }
+
