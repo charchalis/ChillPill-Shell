@@ -625,6 +625,8 @@ ShellRoot {
       }
 
       color: wifiPanelOpen || bluetoothPanelOpen ? Theme.bgD : bg
+      border.width: 1
+      border.color: Theme.bg2
 
       Behavior on implicitWidth { NumberAnimation { duration: 225; easing.type: Easing.OutExpo } }
       NumberAnimation { id: heightAnim; target: box; property: "height"; easing.type: Easing.OutExpo }
