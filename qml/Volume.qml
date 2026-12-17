@@ -28,6 +28,13 @@ RowLayout {
       sink.audio.volume = pct / 100
   }
 
+  function adjustVolume(delta) {
+    const next = Math.max(0, Math.min(Config.maxVolume, Math.round(intendedVol + delta)))
+    if (delta > 0 && muted && ready)
+      sink.audio.muted = false
+    setVolume(next)
+  }
+
   onVolChanged: {
     if (ready && !selfWrite && intendedVol !== vol)
       intendedVol = vol
@@ -153,6 +160,7 @@ RowLayout {
     id: audioMuted
     cursorShape: Qt.PointingHandCursor
     onClicked: root.toggleMute()
+    onWheel: (wheel) => shellRoot.handleVolumeWheel(wheel)
     hoverEnabled: true
   }
 

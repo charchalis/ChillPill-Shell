@@ -63,6 +63,7 @@ RowLayout {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
+                    onWheel: (wheel) => shellRoot.handleVolumeWheel(wheel)
 
                     onClicked: Hyprland.dispatch(
                         "hl.dsp.focus({ workspace = " + (index + 1) + "})"

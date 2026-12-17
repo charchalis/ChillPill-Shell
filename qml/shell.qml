@@ -90,6 +90,26 @@ ShellRoot {
       return str.charAt(0).toUpperCase() + str.slice(1)
   }
 
+  // scroll on the main bar to raise/lower volume
+  function handleVolumeWheel(wheel) {
+    if (box.controlCenter
+        || box.dashboard
+        || box.cliphistOpen
+        || box.spotlight
+        || box.wallpaperSwitcherOpen
+        || box.powerMenu
+        || box.themePicker
+        || box.wifiPanelOpen
+        || box.bluetoothPanelOpen)
+      return
+    let dy = wheel.angleDelta.y
+    if (dy === 0) dy = wheel.pixelDelta.y
+    if (dy === 0) return
+    if (box.volumeModule)
+      box.volumeModule.adjustVolume(dy > 0 ? 5 : -5)
+    wheel.accepted = true
+  }
+
   property bool pillHoverActive: false
 
   // clipboard image being dragged out of the full preview (null when idle);
@@ -244,7 +264,7 @@ ShellRoot {
     id: panelWindow
     WlrLayershell.layer: WlrLayershell.Top
     WlrLayershell.keyboardFocus: (box.wifiPanelOpen || box.bluetoothPanelOpen || box.cliphistOpen || box.spotlight || box.wallpaperSwitcherOpen || box.themePicker || box.powerMenu ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None)
-    implicitHeight: 885 * scale
+    implicitHeight: Math.max(885 * scale, screen ? screen.height : 0)
     onScreenChanged: console.log("dpi:", screen.devicePixelRatio)
     property real scale: screen ? screen.devicePixelRatio : 1.0
 
@@ -272,6 +292,13 @@ ShellRoot {
         x: 0; y: 0
         width: (Config.pillOnHover && !box.revealed) ? Math.ceil(panelWindow.width) : 0
         height: (Config.pillOnHover && !box.revealed) ? Math.ceil(hoverRevealAreaItem.height) : 0
+      }
+      // catch clicks outside the pill while dashboard / control center is open
+      Region {
+        intersection: Intersection.Combine
+        x: 0; y: 0
+        width: (box.dashboard || box.controlCenter) ? Math.ceil(panelWindow.width) : 0
+        height: (box.dashboard || box.controlCenter) ? Math.ceil(panelWindow.height) : 0
       }
     }
 
@@ -375,6 +402,18 @@ ShellRoot {
           blurMax: 30
           blurMultiplier: 1.6
         }
+      }
+    }
+
+    // click outside the pill to close the dashboard / control center
+    MouseArea {
+      anchors.fill: parent
+      enabled: box.dashboard || box.controlCenter
+      visible: enabled
+      acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+      onClicked: {
+        if (box.dashboard) box.dashboard = false
+        if (box.controlCenter) box.controlCenter = false
       }
     }
 
@@ -638,6 +677,7 @@ ShellRoot {
 
         onEntered: box.hovered = true
         onExited: box.hovered = false
+        onWheel: (wheel) => shellRoot.handleVolumeWheel(wheel)
 
         onClicked: (mouse) => {
 

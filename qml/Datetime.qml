@@ -28,6 +28,7 @@ Item {
     MouseArea {
       anchors.fill: parent
       cursorShape: Qt.PointingHandCursor
+      onWheel: (wheel) => shellRoot.handleVolumeWheel(wheel)
       onClicked: {
         root.viewYear = new Date().getFullYear()
         root.viewMonth = new Date().getMonth()
