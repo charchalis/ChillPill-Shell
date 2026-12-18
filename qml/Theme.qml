@@ -217,14 +217,11 @@ Singleton {
 
     // control center
     property string ccActiveBg: themeColor("ccActiveBg", "#181d23") // wifi / bluetooth button active
-    property string ccActiveBg2: themeColor("ccActiveBg2", "#20232a") // timer button active
+    property string ccActiveBg2: themeColor("ccActiveBg2", "#20232a") // night light button active
     property string ccDndBg: themeColor("ccDndBg", "#262626")
     property string ccActiveFg: themeColor("ccActiveFg", "#4888ef")
     property string ccDndFg: themeColor("ccDndFg", "#fff9eb")
-    property string timerFg: themeColor("timerFg", "#5892f3") // timer osd icon
-    property string burstFg: themeColor("burstFg", "#ff922b")
-    property string timerRunningFg: themeColor("timerRunningFg", "#4490ee")
-    property var burstPalette: themeColor("burstPalette", ["#ffd43b", "#ff6b6b", "#4490ee", "#b197fc", "#f783ac", "#63e6be"])
+    property string nightLightFg: themeColor("nightLightFg", "#ffb86c") // night light icon + slider
 
     // power actions
     property string powerLock: themeColor("powerLock", "#628ae2")

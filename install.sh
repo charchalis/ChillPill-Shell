@@ -23,7 +23,7 @@ if [[ ! "$EUID" -eq 0 ]]; then
     die "Please run this script as root to install chillpill-shell. i have to setup some things."
 fi
 
-needed_pkgs=(quickshell cliphist brightnessctl
+needed_pkgs=(quickshell cliphist brightnessctl hyprsunset
              wl-clipboard cmake
              qt6-multimedia python-psutil blueman pipewire
 )

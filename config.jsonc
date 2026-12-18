@@ -9,7 +9,6 @@
   "pillOnHover": false,
   "textFontFamily": "Monocraft",
   "nerdFontFamily": "JetBrainsMono Nerd Font Propo",
-  "timerPresets": [1, 5, 10, 15, 30],
   "mediaPopupDuration": 2000,
   "maxWorkspaces": 5,
   "notificationDisplayTime": 3000,

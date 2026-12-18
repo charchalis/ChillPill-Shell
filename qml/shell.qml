@@ -568,7 +568,7 @@ ShellRoot {
       property int sliderHitSlop: sliderHeight * 2
       property int mprisControlsIconSize: 20
 
-      property string activeOsd: "" // volume, brightness, timer, battery
+      property string activeOsd: "" // volume, brightness, battery
 
       Timer {
         id: osdHideTimer
@@ -601,7 +601,6 @@ ShellRoot {
       readonly property real bluetoothPanelHeight: 350
 
       readonly property real baseWidth: activeOsd === "battery" ? osdWidth
-                     : activeOsd === "timer" ? osdWidth
                      : activeOsd === "volume" ? osdWidth
                      : activeOsd === "brightness" ? osdWidth
                      : (notificationModule.active && !notifFullscreenMode) ? 326
@@ -617,7 +616,6 @@ ShellRoot {
                      : row.implicitWidth + (12 * Config.pillScale) + (Config.pillOnHover || !hovered ? 56 : 68) * Config.pillScale
 
       readonly property real baseHeight: activeOsd === "battery" ? osdHeight
-                  : activeOsd === "timer" ? osdHeight
                   : activeOsd === "volume" ? osdHeight
                   : activeOsd === "brightness" ? osdHeight
                   : (notificationModule.active && !notifFullscreenMode) ? 60
@@ -625,7 +623,7 @@ ShellRoot {
                   : wifiPanelOpen ? wifiPanelHeight
                   : bluetoothPanelOpen ? bluetoothPanelHeight
                   : controlCenter
-                      ? Math.max((mprisModule.hasPlayer ? 240 : 118) + notifBump)
+                      ? Math.max((mprisModule.hasPlayer ? 240 : 118) + notifBump + (nightLight.enabled ? 25 : 0))
                   : (cliphistOpen && cliphistPreviewing) ? 380
                   : themePicker ? 320
                   : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitHeight + 16 : 480)
@@ -824,16 +822,6 @@ ShellRoot {
         valueText: box.charging ? "Charging" : "Charging stopped"
         barWidth: 0
         spacing: 5 // gap between battery icon and text
-      }
-
-      // timer end
-      OsdBar {
-        active: box.activeOsd === "timer"
-        icon: String.fromCodePoint(0xf1ad1)
-        iconColor: Theme.timerFg
-        valueText: "Timer finished"
-        barWidth: 0
-        spacing: 5
       }
 
       // notification
@@ -1224,19 +1212,11 @@ ShellRoot {
         }
     }
 
-    Connections {
-      target: countdownModule
-      function onTimerFinished() {
-        if (!box.controlCenter) box.activeOsd = "timer"
-        osdHideTimer.interval = 2500
-        osdHideTimer.restart()
-      }
-    }
   }
 
   MprisModule { id: mprisModule; visible: false }
 
-  CountdownModule { id: countdownModule; visible: false }
+  NightLightController { id: nightLight; visible: false }
 
   NotificationServer {
     id: notifServer

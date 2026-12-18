@@ -75,10 +75,7 @@
   "ccDndBg": "#3b3e50",
   "ccActiveFg": "#bd93f9",
   "ccDndFg": "#f8f8f2",
-  "timerFg": "#bd93f9",
-  "burstFg": "#ffb86c",
-  "timerRunningFg": "#a57de6",
-  "burstPalette": ["#f1fa8c", "#ff5555", "#8be9fd", "#bd93f9", "#ff79c6", "#50fa7b"],
+  "nightLightFg": "#ffb86c",
 
   "powerLock": "#8be9fd",
   "powerSleep": "#bd93f9",

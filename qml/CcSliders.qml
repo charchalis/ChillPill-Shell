@@ -22,8 +22,14 @@ Column {
   property string brightnessIcon: ""
   property real brightnessPercent: 0
 
+  property bool nightLightEnabled: false
+  property real nightLightTemperature: 4000
+  property real nightLightMin: 2500
+  property real nightLightMax: 6500
+
   signal volumeChangeRequested(real fraction)
   signal brightnessChangeRequested(real fraction)
+  signal nightLightTemperatureChangeRequested(real kelvin)
 
   Timer {
     id: brightnessThrottle
@@ -181,6 +187,85 @@ Column {
           easing.type: Easing.OutQuad
         }
       }
+    }
+  }
+
+  // Night light color temperature
+  RowLayout {
+    id: nightLightRow
+    visible: sliderColumnRoot.nightLightEnabled
+    width: parent.width
+    spacing: 14
+
+    readonly property real fraction: sliderColumnRoot.nightLightMax > sliderColumnRoot.nightLightMin
+      ? Math.max(0, Math.min(1,
+          (sliderColumnRoot.nightLightMax - sliderColumnRoot.nightLightTemperature)
+          / (sliderColumnRoot.nightLightMax - sliderColumnRoot.nightLightMin)))
+      : 0
+
+    Item {
+      Layout.preferredWidth: 16
+      Layout.preferredHeight: 20
+
+      Text {
+        anchors.fill: parent
+        text: String.fromCodePoint(0xf186)
+        color: Theme.nightLightFg
+        font.family: Theme.nerdFontFamily
+        font.pixelSize: 13
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+      }
+    }
+
+    Rectangle {
+      Layout.fillWidth: true
+      height: sliderColumnRoot.sliderHeight
+      radius: sliderColumnRoot.sliderRadius
+      color: Theme.bg5
+
+      Rectangle {
+        width: parent.width * nightLightRow.fraction
+        height: parent.height
+        radius: sliderColumnRoot.sliderRadius
+        color: Theme.nightLightFg
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+
+        anchors.topMargin: -sliderColumnRoot.sliderHitSlop
+        anchors.bottomMargin: -sliderColumnRoot.sliderHitSlop
+
+        onClicked: mouse => {
+          const f = Math.max(0, Math.min(1, mouse.x / width))
+          nightLightTemperatureChangeRequested(
+            sliderColumnRoot.nightLightMax
+            - f * (sliderColumnRoot.nightLightMax - sliderColumnRoot.nightLightMin)
+          )
+        }
+
+        onPositionChanged: mouse => {
+          if (pressed) {
+            const f = Math.max(0, Math.min(1, mouse.x / width))
+            nightLightTemperatureChangeRequested(
+              sliderColumnRoot.nightLightMax
+              - f * (sliderColumnRoot.nightLightMax - sliderColumnRoot.nightLightMin)
+            )
+          }
+        }
+      }
+    }
+
+    Text {
+      text: Math.round(sliderColumnRoot.nightLightTemperature) + "K"
+      color: Theme.fg
+      font.family: Theme.fontFamily
+      font.pixelSize: 10
+      Layout.preferredWidth: 35
+      horizontalAlignment: Text.AlignLeft
     }
   }
 

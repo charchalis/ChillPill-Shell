@@ -56,7 +56,12 @@ Item {
     volMax: Config.maxVolume
     brightnessIcon: brightnessModule.icon
     brightnessPercent: brightnessModule.percent
+    nightLightEnabled: nightLight.enabled
+    nightLightTemperature: nightLight.temperature
+    nightLightMin: nightLight.minK
+    nightLightMax: nightLight.maxK
 
+    onNightLightTemperatureChangeRequested: (kelvin) => nightLight.setTemperature(kelvin)
     onVolumeChangeRequested: (fraction) => {
       if (box.volumeModule)
         box.volumeModule.setVolume(Math.round(Math.max(0, Math.min(1, fraction)) * Config.maxVolume))

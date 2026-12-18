@@ -13,7 +13,7 @@ import PillBackend
 Item {
   id: root
 
-  implicitWidth: body.implicitWidth + 15
+  implicitWidth: body.implicitWidth + 20
   implicitHeight: body.implicitHeight + 18
 
   property string username: Quickshell.env("USER") || "IDK YOU"
@@ -1153,10 +1153,12 @@ Item {
             NavButton { glyph: "\uf054"; onClicked: root.shiftMonth(1) }
           }
 
-          // weekday row
-          RowLayout {
-            Layout.fillWidth: true
-            spacing: 2
+          // weekday row — same grid geometry as the day grid below so the
+          // labels and cells always share the same origin and column positions
+          GridLayout {
+            Layout.alignment: Qt.AlignHCenter
+            columns: 7
+            columnSpacing: 2
             Repeater {
               model: root.dayNames
               Text {
