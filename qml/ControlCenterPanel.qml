@@ -11,10 +11,7 @@ Item {
   // adds a stray 7px gap and restarts the pill's height animation every frame
   readonly property real notifBump: notificationModule.notifications.length > 0
     ? Math.min(notificationStack.listContentHeight + 40, 130) : 0
-  // footer row height plus a gap above it; the 23px slack already present in the
-  // control-center base height covers part of it
-  readonly property real footerBump: Math.max(0, footerRow.height + 16 - 23)
-  readonly property real extraHeight: notifBump + sliderColumn.extraHeight + footerBump
+  readonly property real extraHeight: notifBump + sliderColumn.extraHeight
 
   Process { id: brightnessSetProc; running: false }
 
@@ -95,9 +92,9 @@ Item {
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.bottom: parent.bottom
-    anchors.leftMargin: 0
-    anchors.rightMargin: 0
-    anchors.bottomMargin: 0
+    anchors.leftMargin: -10
+    anchors.rightMargin: -8
+    anchors.bottomMargin: -10
     height: 26
 
     Rectangle {
@@ -116,7 +113,7 @@ Item {
       Text {
         anchors.centerIn: parent
         text: String.fromCodePoint(0xf15fc)
-        color: appDrawerHover.hovered ? Theme.fg : box.ccButtonFgOff
+        color: appDrawerHover.hovered ? Theme.fg3 : Theme.bg9
         Behavior on color { ColorAnimation { duration: 100 } }
         font { family: Theme.nerdFontFamily; pixelSize: 11 }
       }
@@ -148,7 +145,7 @@ Item {
       Text {
         anchors.centerIn: parent
         text: String.fromCodePoint(0xf011)
-        color: powerHover.hovered ? Theme.fg : box.ccButtonFgOff
+        color: powerHover.hovered ? Theme.fg3 : Theme.netFail
         Behavior on color { ColorAnimation { duration: 100 } }
         font { family: Theme.nerdFontFamily; pixelSize: 11 }
       }

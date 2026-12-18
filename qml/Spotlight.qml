@@ -327,8 +327,6 @@ Item {
         anchors.fill: parent
         radius: 22
         color: Theme.bgD1
-        border.color: Theme.borderBg2
-        border.width: 1
     }
 
     Column {
