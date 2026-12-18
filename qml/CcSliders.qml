@@ -27,6 +27,9 @@ Column {
   property real nightLightMin: 2500
   property real nightLightMax: 6500
 
+  readonly property real extraHeight: nightLightRow.visible
+    ? nightLightRow.implicitHeight + spacing : 0
+
   signal volumeChangeRequested(real fraction)
   signal brightnessChangeRequested(real fraction)
   signal nightLightTemperatureChangeRequested(real kelvin)
@@ -195,6 +198,7 @@ Column {
     id: nightLightRow
     visible: sliderColumnRoot.nightLightEnabled
     width: parent.width
+    implicitHeight: 20
     spacing: 14
 
     readonly property real fraction: sliderColumnRoot.nightLightMax > sliderColumnRoot.nightLightMin

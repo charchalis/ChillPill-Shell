@@ -11,6 +11,10 @@ Item {
   // adds a stray 7px gap and restarts the pill's height animation every frame
   readonly property real notifBump: notificationModule.notifications.length > 0
     ? Math.min(notificationStack.listContentHeight + 40, 130) : 0
+  // footer row height plus a gap above it; the 23px slack already present in the
+  // control-center base height covers part of it
+  readonly property real footerBump: Math.max(0, footerRow.height + 16 - 23)
+  readonly property real extraHeight: notifBump + sliderColumn.extraHeight + footerBump
 
   Process { id: brightnessSetProc; running: false }
 
@@ -83,5 +87,82 @@ Item {
     notifMaxHeight: 98
     dpi: box.dpi
     controlCenterOpen: box.controlCenter
+  }
+
+  // bottom-corner shortcuts: app drawer (left) and power menu (right)
+  Item {
+    id: footerRow
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    anchors.leftMargin: 0
+    anchors.rightMargin: 0
+    anchors.bottomMargin: 0
+    height: 26
+
+    Rectangle {
+      id: appDrawerBtn
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+      width: 26
+      height: 26
+      radius: 13
+      color: (appDrawerHover.hovered || appDrawerMouse.pressed)
+        ? Theme.chipHover(box.ccButtonBgOff) : "transparent"
+      Behavior on color { ColorAnimation { duration: 100 } }
+      scale: appDrawerMouse.pressed ? 0.90 : 1.0
+      Behavior on scale { NumberAnimation { duration: 80; easing.type: Easing.OutQuad } }
+
+      Text {
+        anchors.centerIn: parent
+        text: String.fromCodePoint(0xf15fc)
+        color: appDrawerHover.hovered ? Theme.fg : box.ccButtonFgOff
+        Behavior on color { ColorAnimation { duration: 100 } }
+        font { family: Theme.nerdFontFamily; pixelSize: 11 }
+      }
+      HoverHandler { id: appDrawerHover }
+      MouseArea {
+        id: appDrawerMouse
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+          box.controlCenter = false
+          box.spotlight = true
+        }
+      }
+    }
+
+    Rectangle {
+      id: powerBtn
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      width: 26
+      height: 26
+      radius: 13
+      color: (powerHover.hovered || powerMouse.pressed)
+        ? Theme.chipHover(box.ccButtonBgOff) : "transparent"
+      Behavior on color { ColorAnimation { duration: 100 } }
+      scale: powerMouse.pressed ? 0.90 : 1.0
+      Behavior on scale { NumberAnimation { duration: 80; easing.type: Easing.OutQuad } }
+
+      Text {
+        anchors.centerIn: parent
+        text: String.fromCodePoint(0xf011)
+        color: powerHover.hovered ? Theme.fg : box.ccButtonFgOff
+        Behavior on color { ColorAnimation { duration: 100 } }
+        font { family: Theme.nerdFontFamily; pixelSize: 11 }
+      }
+      HoverHandler { id: powerHover }
+      MouseArea {
+        id: powerMouse
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+          box.powerMenuInitialAction = ""
+          box.controlCenter = false
+          box.powerMenu = true
+        }
+      }
+    }
   }
 }

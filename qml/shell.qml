@@ -587,8 +587,6 @@ ShellRoot {
           }
       }
 
-      readonly property int notifBump: notificationModule.notifications.length > 0
-        ? Math.min(ccPanel.notifBump, 130) : 0
 
       // adjust pill shape conditionally (pill state)
       readonly property real dpi: Config.dpiScale
@@ -623,7 +621,7 @@ ShellRoot {
                   : wifiPanelOpen ? wifiPanelHeight
                   : bluetoothPanelOpen ? bluetoothPanelHeight
                   : controlCenter
-                      ? Math.max((mprisModule.hasPlayer ? 240 : 118) + notifBump + (nightLight.enabled ? 25 : 0))
+                      ? Math.max((mprisModule.hasPlayer ? 240 : 118) + ccPanel.extraHeight)
                   : (cliphistOpen && cliphistPreviewing) ? 380
                   : themePicker ? 320
                   : dashboard ? (dashboardLoader.item ? dashboardLoader.item.implicitHeight + 16 : 480)
