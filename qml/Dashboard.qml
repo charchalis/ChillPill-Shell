@@ -577,7 +577,6 @@ Item {
     ColumnLayout {
       Layout.preferredWidth: root.cell * 7 + 12 + 16
       Layout.fillHeight: true
-      Layout.alignment: Qt.AlignTop
       spacing: 8
 
       Card {
@@ -684,6 +683,7 @@ Item {
         Card {
           order: 3
           Layout.fillWidth: true
+          Layout.fillHeight: true
           Layout.preferredHeight: 95
 
           RowLayout {
@@ -694,6 +694,7 @@ Item {
              // CPU load
             ColumnLayout {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               spacing: 6
 
               TileHead {
@@ -701,6 +702,8 @@ Item {
                 label: "CPU %"
                 accent: root.usageColor(root.cpuLoad)
               }
+
+              Item { Layout.fillHeight: true }
 
               Ring {
                 Layout.alignment: Qt.AlignHCenter
@@ -714,6 +717,7 @@ Item {
             // CPU temperature
             ColumnLayout {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               spacing: 6
 
               TileHead {
@@ -722,6 +726,8 @@ Item {
                 accent: root.cpuTemp > 85 ? Theme.usageHigh
                       : root.cpuTemp > 70 ? Theme.usageMed : Theme.ok
               }
+
+              Item { Layout.fillHeight: true }
 
               Ring {
                 Layout.alignment: Qt.AlignHCenter
@@ -738,6 +744,7 @@ Item {
       Card {
         order: 5
         Layout.fillWidth: true
+        Layout.fillHeight: true
         Layout.preferredHeight: 95
         ColumnLayout {
           anchors.fill: parent
@@ -780,6 +787,7 @@ Item {
       Card {
         order: 2
         Layout.fillWidth: true
+        Layout.fillHeight: true
         Layout.preferredHeight: 95
 
         ColumnLayout {
